@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>Backing Track DJ</title>
+<meta name="claude:search" content="Two-deck backing-track player for phones, like a simple DJ mixer. Load songs from the device into deck A and deck B, change tempo and musical key independently, loop, set volume and use a crossfader. Includes a searchable song library and playlists stored on the device. Follows the system light or dark theme.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Backing DJ">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#12151c">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;600&display=swap">
+<style>
+:root{--bg:#eef1f6;--surf:#fff;--tx:#151922;--mut:#667085;--ac:#c46a00;--acx:#fff;--line:#d9dee8;--a:#c46a00;--b:#007a8a;--dx:#fff;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12151c;--surf:#1c212b;--tx:#eef0f4;--mut:#9aa3b2;--ac:#f2a93b;--acx:#1a1206;--line:#2c3340;--a:#f2a93b;--b:#36c5d6;--dx:#10141a}}
+:root[data-theme="dark"]{--bg:#12151c;--surf:#1c212b;--tx:#eef0f4;--mut:#9aa3b2;--ac:#f2a93b;--acx:#1a1206;--line:#2c3340;--a:#f2a93b;--b:#36c5d6;--dx:#10141a}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--tx);font-family:"IBM Plex Sans Thai",system-ui,-apple-system,"Helvetica Neue",sans-serif;display:flex;flex-direction:column;overflow:hidden}
+button,input{font:inherit;color:inherit}
+button{background:none;border:0;cursor:pointer;padding:0}
+button:focus-visible,input:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+header{padding:12px 16px 8px;display:flex;gap:8px;align-items:center}
+header input[type=search],.new input{flex:1;min-width:0;background:var(--surf);border:1px solid var(--line);border-radius:12px;padding:11px 14px;font-size:16px}
+.add{background:var(--ac);color:var(--acx);border-radius:12px;padding:11px 14px;font-weight:600;font-size:15px;white-space:nowrap;cursor:pointer}
+#pick{display:flex;justify-content:space-between;align-items:center;background:var(--ac);color:var(--acx);padding:8px 16px;font-weight:600}
+#pick button{text-decoration:underline}
+main{flex:1;overflow-y:auto;padding:4px 16px 16px;-webkit-overflow-scrolling:touch}
+.row{display:flex;align-items:center;border-bottom:1px solid var(--line)}
+.row .t{flex:1;min-width:0;text-align:left;padding:14px 4px;font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .m{width:44px;height:44px;font-size:22px;color:var(--mut)}
+.empty{color:var(--mut);text-align:center;padding:48px 24px;line-height:1.7}
+h2{font-size:20px;margin:12px 0 4px;display:flex;align-items:center;gap:8px}
+h2 .back{color:var(--ac);font-size:16px;font-weight:400}
+.new{display:flex;gap:8px;margin:8px 0 12px}
+.sub{color:var(--mut);font-size:14px;padding-right:8px}
+.ghost{border:1px solid var(--dc,var(--ac));color:var(--dc,var(--ac));border-radius:12px;padding:8px 12px;font-weight:600;white-space:nowrap}
+#decks{display:grid;gap:10px;align-content:start}
+@media (min-width:760px){#decks{grid-template-columns:1fr 1fr}.xf{grid-column:1/3;order:3}}
+.deck{background:var(--surf);border:1px solid var(--line);border-top:4px solid var(--dc);border-radius:16px;padding:10px 12px 6px}
+.dh{display:flex;align-items:center;gap:10px}
+.dh b{background:var(--dc);color:var(--dx);width:30px;height:30px;border-radius:8px;display:grid;place-items:center}
+.nm{flex:1;min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+input[type=range]{accent-color:var(--dc,var(--ac));height:32px;margin:0}
+.seek{display:flex;align-items:center;gap:8px;color:var(--mut);font-size:12px;font-variant-numeric:tabular-nums;margin-top:4px}
+.seek input{flex:1;min-width:0}
+.ctl{display:flex;align-items:center;justify-content:center;gap:22px;margin:2px 0 4px}
+.ctl button{width:48px;height:48px;font-size:22px;border-radius:50%;color:var(--mut)}
+.ctl .play{width:60px;height:60px;background:var(--dc);color:var(--dx);font-size:26px}
+.ctl .lp.on{color:var(--dc);font-weight:700}
+.cr{display:flex;align-items:center;gap:6px;border-top:1px solid var(--line);padding:2px 0}
+.cr .lb{width:62px;font-size:14px;color:var(--mut)}
+.cr input{flex:1;min-width:0}
+.cr button{width:40px;height:40px;font-size:22px;border-radius:10px;border:1px solid var(--line)}
+.cr .val{width:64px;font-size:14px;font-weight:600;color:var(--dc);font-variant-numeric:tabular-nums}
+.xf{display:flex;align-items:center;gap:12px;padding:4px 14px}
+.xf input{flex:1;accent-color:var(--tx)}
+.xf b:first-child{color:var(--a)}.xf b:last-child{color:var(--b)}
+.ag{grid-column:1/-1}.agi{font-size:12px;color:var(--mut);margin:2px 0 0 40px;min-height:16px}.ghost.on{background:var(--dc);color:var(--dx)}
+nav{display:flex;background:var(--surf);border-top:1px solid var(--line)}
+nav button{flex:1;padding:14px 0;font-size:15px;color:var(--mut)}
+nav button.on{color:var(--ac);font-weight:600}
+#sheet{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:flex-end;z-index:5}
+#sheet.show{display:flex}
+#sheet .box{background:var(--surf);width:100%;max-height:75%;overflow-y:auto;border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px))}
+#sheet h3{margin:0 0 8px;font-size:17px}
+.opt{display:flex;justify-content:space-between;width:100%;padding:14px 4px;border-bottom:1px solid var(--line);font-size:16px;text-align:left}
+.opt.del{color:#d92d20}
+.chk{color:var(--ac);font-weight:600}
+</style>
+</head>
+<body>
+<header id="hd">
+<input id="q" type="search" placeholder="ค้นหาเพลง" aria-label="ค้นหาเพลง">
+<label class="add">เพิ่มไฟล์เพลง<input id="file" type="file" accept="audio/*,.mp3,.m4a,.wav,.aif,.aiff,.flac" multiple hidden></label>
+</header>
+<div id="pick" hidden><span></span><button id="pickx">ยกเลิก</button></div>
+<main id="decks"></main>
+<main id="main" hidden></main>
+<nav><button id="t0" class="on">เด็ค</button><button id="t1">เพลงทั้งหมด</button><button id="t2">เพลย์ลิสต์</button></nav>
+<div id="sheet"><div class="box" id="box"></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+<script>
+const $=s=>document.querySelector(s);
+let db,songs=[],lists=[],tab='decks',q='',openList=null,pick=null,sheetId=null,armed=null;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmt=t=>{if(!isFinite(t))return'0:00';const m=Math.floor(t/60),s=Math.floor(t%60);return m+':'+String(s).padStart(2,'0')};
+const req=r=>new Promise((res,rej)=>{r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+const store=(n,m)=>db.transaction(n,m||'readonly').objectStore(n);
+const byId=id=>songs.find(s=>s.id===id);
+function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('bt',1);
+r.onupgradeneeded=()=>{r.result.createObjectStore('songs',{keyPath:'id',autoIncrement:true});r.result.createObjectStore('lists',{keyPath:'id',autoIncrement:true})};
+r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+async function load(){songs=await req(store('songs').getAll());lists=await req(store('lists').getAll());
+songs.sort((a,b)=>a.name.localeCompare(b.name,'th',{numeric:true}));render()}
+
+/* ---------- audio engine ---------- */
+const hasTone=!!window.Tone;
+const mk=id=>({id,player:null,song:null,dur:0,pos:0,playing:false,t0:0,loop:false,drag:false,val:{t:0,k:0,v:100}});
+const decks={A:mk('A'),B:mk('B')};
+let ag={on:true,h:-1,t:-14};
+try{Object.assign(ag,JSON.parse(localStorage.getItem('btag')||'{}'))}catch(e){}
+let master;
+if(hasTone){master=new Tone.Limiter(ag.h).toDestination();for(const id in decks){const d=decks[id];d.agNode=new Tone.Gain(1);d.gain=new Tone.Gain(1);d.agNode.connect(d.gain);d.gain.connect(master)}}
+function analyze(buf){const n=buf.length,bl=Math.floor(buf.sampleRate*.4),ch=[];
+ for(let c=0;c<buf.numberOfChannels;c++)ch.push(buf.getChannelData(c));
+ let peak=0;const pw=[];
+ for(let s=0;s<n;s+=bl){const e=Math.min(n,s+bl);let sum=0;
+  for(const d of ch){for(let i=s;i<e;i++){const x=d[i];sum+=x*x;const a=x<0?-x:x;if(a>peak)peak=a}}
+  pw.push(sum/((e-s)*ch.length))}
+ const db=p=>10*Math.log10(p+1e-12),avg=a=>a.reduce((x,y)=>x+y,0)/a.length;
+ let a=pw.filter(p=>db(p)>-50);if(!a.length)a=pw;
+ const m1=avg(a);let g=a.filter(p=>db(p)>db(m1)-10);if(!g.length)g=a;
+ return{rms:db(avg(g)),peak:20*Math.log10(peak+1e-9)}}
+const agDb=d=>{if(!ag.on||d.rms==null)return 0;let g=ag.t-d.rms;g=Math.min(g,ag.h+4-d.peak);return Math.max(-18,Math.min(18,g))};
+function applyAuto(){if(!hasTone)return;master.threshold.value=ag.h;
+ for(const id in decks){const d=decks[id],g=agDb(d);d.agNode.gain.value=Math.pow(10,g/20);
+  $('#'+id+'-ag').textContent=d.song?(ag.on?'ออโต้เกน '+(g>=0?'+':'')+g.toFixed(1)+' dB':'ออโต้เกนปิด'):''}}
+function agUI(){$('#agon').textContent=ag.on?'เปิด':'ปิด';$('#agon').classList.toggle('on',ag.on);$('#agon').setAttribute('aria-pressed',ag.on);
+ $('#hv').textContent=ag.h.toFixed(1)+' dB';$('#tv').textContent=ag.t+' dB'}
+function agClick(k){if(k==='on')ag.on=!ag.on;
+ if(k==='h-')ag.h=Math.max(-6,ag.h-.5);if(k==='h+')ag.h=Math.min(-.5,ag.h+.5);
+ if(k==='t-')ag.t=Math.max(-24,ag.t-1);if(k==='t+')ag.t=Math.min(-8,ag.t+1);
+ try{localStorage.setItem('btag',JSON.stringify(ag))}catch(e){}agUI();applyAuto()}
+const rate=d=>1+d.val.t/100;
+const posNow=d=>d.playing?Math.min(d.dur,d.pos+(Tone.now()-d.t0)*rate(d)):d.pos;
+let unlocked=false;
+async function unlock(){
+ if(unlocked||!hasTone)return;unlocked=true;
+ try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
+ try{await Tone.start()}catch(e){}
+ try{const n=800,b=new ArrayBuffer(44+n*2),v=new DataView(b),w=(o,s)=>[...s].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
+ w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,16000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);
+ const el=new Audio(URL.createObjectURL(new Blob([b],{type:'audio/wav'})));el.loop=true;el.play().catch(()=>{})}catch(e){}
+}
+document.addEventListener('click',unlock);
+function startAt(d,off){d.player.stop();const t=Tone.now();d.player.start(t,off);d.t0=t;d.pos=off;d.playing=true}
+function pause(d){d.pos=posNow(d);d.player.stop();d.playing=false}
+function toggle(d){if(!d.player)return;if(d.playing)pause(d);else startAt(d,d.pos>=d.dur-.05?0:d.pos);ui(d)}
+function seekTo(d,f){d.pos=f*d.dur;if(d.playing)startAt(d,d.pos);ui(d)}
+function applyGain(){const x=$('#xf').value/100,g={A:Math.min(1,2*(1-x)),B:Math.min(1,2*x)};
+ for(const id in decks)if(hasTone)decks[id].gain.gain.value=g[id]*decks[id].val.v/100}
+const L={t:[-30,30,.5,0],k:[-6,6,1,0],v:[0,100,1,100]};
+function setVal(id,k,val){const d=decks[id],[mn,mx]=L[k];val=Math.max(mn,Math.min(mx,val));
+ if(k==='t'&&d.playing){d.pos=posNow(d);d.t0=Tone.now()}
+ d.val[k]=val;document.querySelector(`input[data-d=${id}][data-k=${k}]`).value=val;
+ $('#'+id+'-'+k+'v').textContent=k==='t'?(val>0?'+':'')+val.toFixed(1)+'%':k==='k'?(val>0?'+':'')+val:val+'%';
+ if(d.player){if(k==='t')d.player.playbackRate=rate(d);if(k==='k')d.player.detune=val*100}
+ if(k==='v')applyGain()}
+function ui(d){const id=d.id;$('#'+id+'-pp').textContent=d.playing?'⏸':'▶';$('#'+id+'-pp').setAttribute('aria-label',d.playing?'หยุดชั่วคราว':'เล่น');
+ $('#'+id+'-lp').classList.toggle('on',d.loop)}
+async function loadTo(id,songId){
+ const d=decks[id],s=byId(songId);tab='decks';pick=null;closeSheet();render();
+ if(!hasTone){$('#'+id+'-nm').textContent='โหลดไลบรารีเสียงไม่สำเร็จ ลองเปิดหน้านี้ใหม่';return}
+ $('#'+id+'-nm').textContent='กำลังโหลด…';
+ try{await unlock();await Tone.start();
+ if(d.player&&d.playing)pause(d);
+ const buf=await Tone.getContext().rawContext.decodeAudioData(await s.blob.arrayBuffer());
+ if(d.player)d.player.dispose();
+ d.player=new Tone.GrainPlayer({url:new Tone.ToneAudioBuffer(buf),grainSize:.2,overlap:.1});
+ d.player.connect(d.agNode);Object.assign(d,analyze(buf));d.song=s;d.dur=buf.duration;d.pos=0;d.playing=false;applyAuto();
+ setVal(id,'t',0);setVal(id,'k',0);
+ $('#'+id+'-nm').textContent=s.name;$('#'+id+'-dur').textContent=fmt(d.dur);ui(d)
+ }catch(e){$('#'+id+'-nm').textContent='เปิดไฟล์นี้ไม่ได้ ลองไฟล์ MP3 หรือ M4A'}}
+setInterval(()=>{for(const id in decks){const d=decks[id];if(!d.song||!d.player)continue;
+ let p=posNow(d);
+ if(d.playing&&p>=d.dur-.03){if(d.loop)startAt(d,0);else{d.player.stop();d.playing=false;d.pos=0;ui(d)}p=d.pos}
+ if(!d.drag){$('#'+id+'-cur').textContent=fmt(p);document.querySelector(`input[data-d=${id}][data-k=seek]`).value=d.dur?p/d.dur*1000:0}}},100);
+
+/* ---------- deck UI ---------- */
+const ctl=(id,k,lb,mn,mx,st,v,vt)=>`<div class="cr"><span class="lb">${lb}</span><button data-d="${id}" data-a="${k}-" aria-label="${lb} ลด">−</button><input type="range" data-d="${id}" data-k="${k}" min="${mn}" max="${mx}" step="${st}" value="${v}" aria-label="${lb}"><button data-d="${id}" data-a="${k}+" aria-label="${lb} เพิ่ม">+</button><button class="val" id="${id}-${k}v" data-d="${id}" data-a="${k}0" aria-label="${lb} รีเซ็ต">${vt}</button></div>`;
+const deckHTML=id=>`<section class="deck" style="--dc:var(--${id.toLowerCase()})"><div class="dh"><b>${id}</b><span class="nm" id="${id}-nm">ยังไม่ได้เลือกเพลง</span><button class="ghost" data-d="${id}" data-a="pick">เลือกเพลง</button></div><div class="agi" id="${id}-ag"></div>
+<div class="seek"><span id="${id}-cur">0:00</span><input type="range" min="0" max="1000" value="0" data-d="${id}" data-k="seek" aria-label="ตำแหน่งเพลง ${id}"><span id="${id}-dur">0:00</span></div>
+<div class="ctl"><button class="lp" id="${id}-lp" data-d="${id}" data-a="loop" aria-label="เล่นวน">⟲</button><button data-d="${id}" data-a="cue" aria-label="กลับไปต้นเพลง">⏮</button><button class="play" id="${id}-pp" data-d="${id}" data-a="pp" aria-label="เล่น">▶</button></div>
+${ctl(id,'t','ความเร็ว',-30,30,.5,0,'0.0%')}${ctl(id,'k','คีย์',-6,6,1,0,'0')}${ctl(id,'v','เสียง',0,100,1,100,'100%')}</section>`;
+const agHTML=`<section class="deck ag" style="--dc:var(--ac)"><div class="dh"><span class="nm">ออโต้เกน ปรับความดังทุกเพลงให้เท่ากัน</span><button class="ghost" id="agon" data-g="on"></button></div>
+<div class="cr"><span class="lb">เฮดรูม</span><button data-g="h-" aria-label="เฮดรูมลด">−</button><span class="val" id="hv" style="flex:1;width:auto;text-align:center"></span><button data-g="h+" aria-label="เฮดรูมเพิ่ม">+</button></div>
+<div class="cr"><span class="lb">เป้าหมาย</span><button data-g="t-" aria-label="เป้าหมายลด">−</button><span class="val" id="tv" style="flex:1;width:auto;text-align:center"></span><button data-g="t+" aria-label="เป้าหมายเพิ่ม">+</button></div></section>`;
+$('#decks').innerHTML=agHTML+deckHTML('A')+`<div class="xf"><b>A</b><input id="xf" type="range" min="0" max="100" value="50" aria-label="ครอสเฟดเดอร์"><b>B</b></div>`+deckHTML('B');
+$('#xf').oninput=applyGain;agUI();
+$('#decks').onclick=e=>{const g=e.target.closest('button[data-g]');if(g)return agClick(g.dataset.g);const b=e.target.closest('button[data-d]');if(!b)return;
+ const id=b.dataset.d,a=b.dataset.a,d=decks[id];
+ if(a==='pick'){pick=id;tab='songs';q='';$('#q').value='';return render()}
+ if(a==='pp')return unlock().then(()=>toggle(d));
+ if(a==='cue'){d.pos=0;if(d.playing)startAt(d,0);return ui(d)}
+ if(a==='loop'){d.loop=!d.loop;return ui(d)}
+ const m=/^([tkv])([-+0])$/.exec(a);if(m){const k=m[1],[, , st,df]=L[k];
+ setVal(id,k,m[2]==='0'?df:d.val[k]+(m[2]==='+'?st:-st))}};
+$('#decks').oninput=e=>{const t=e.target,id=t.dataset.d,k=t.dataset.k;if(!id)return;const d=decks[id];
+ if(k==='seek'){d.drag=true;$('#'+id+'-cur').textContent=fmt(t.value/1000*d.dur)}else setVal(id,k,+t.value)};
+$('#decks').onchange=e=>{const t=e.target;if(t.dataset.k==='seek'){const d=decks[t.dataset.d];d.drag=false;if(d.player)seekTo(d,t.value/1000)}};
+
+/* ---------- library ---------- */
+const rowHTML=s=>`<div class="row"><button class="t" data-song="${s.id}">${esc(s.name)}</button><button class="m" data-more="${s.id}" aria-label="ตัวเลือก">⋯</button></div>`;
+function render(){
+ ['t0','t1','t2'].forEach((x,i)=>$('#'+x).classList.toggle('on',tab===['decks','songs','lists'][i]));
+ $('#decks').hidden=tab!=='decks';$('#main').hidden=tab==='decks';
+ $('#hd').style.display=(tab==='songs'||(tab==='lists'&&openList))?'flex':'none';
+ $('#pick').hidden=!pick;if(pick)$('#pick span').textContent='เลือกเพลงสำหรับเด็ค '+pick;
+ if(tab==='decks')return;
+ const m=$('#main'),match=s=>!q||s.name.toLowerCase().includes(q.toLowerCase());let h='';
+ if(tab==='songs'){const v=songs.filter(match);
+  h=v.length?v.map(rowHTML).join(''):`<div class="empty">${songs.length?'ไม่พบเพลงที่ค้นหา':'ยังไม่มีเพลง<br>แตะ “เพิ่มไฟล์เพลง” แล้วเลือกไฟล์จากแอปไฟล์ในเครื่อง'}</div>`}
+ else if(openList){const l=lists.find(x=>x.id===openList);if(!l){openList=null;return render()}
+  const v=l.ids.map(byId).filter(Boolean).filter(match);
+  h=`<h2><button class="back" data-back>‹ กลับ</button>${esc(l.name)}</h2><div class="new"><button class="ghost" data-dellist>${armed==='l'+l.id?'แตะอีกครั้งเพื่อลบ':'ลบเพลย์ลิสต์'}</button></div>`+
+  (v.length?v.map(rowHTML).join(''):'<div class="empty">เพลย์ลิสต์ว่าง<br>ไปที่ “เพลงทั้งหมด” แตะ ⋯ แล้วเลือกเพิ่มเข้าเพลย์ลิสต์</div>')}
+ else{h=`<div class="new"><input id="nl" placeholder="ชื่อเพลย์ลิสต์ใหม่" aria-label="ชื่อเพลย์ลิสต์"><button class="add" data-newlist>สร้าง</button></div>`+
+  (lists.length?lists.map(l=>`<div class="row"><button class="t" data-open="${l.id}">${esc(l.name)}</button><span class="sub">${l.ids.length} เพลง</span></div>`).join(''):'<div class="empty">ยังไม่มีเพลย์ลิสต์<br>ตั้งชื่อแล้วกด “สร้าง”</div>')}
+ const keep=$('#nl')&&$('#nl').value;m.innerHTML=h;if($('#nl')&&keep)$('#nl').value=keep}
+$('#t0').onclick=()=>{tab='decks';render()};
+$('#t1').onclick=()=>{tab='songs';openList=null;render()};
+$('#t2').onclick=()=>{tab='lists';openList=null;render()};
+$('#pickx').onclick=()=>{pick=null;tab='decks';render()};
+$('#q').oninput=e=>{q=e.target.value;render()};
+$('#file').onchange=async e=>{
+ for(const f of e.target.files){try{await req(store('songs','readwrite').add({name:f.name.replace(/\.[^.]+$/,''),blob:f,added:Date.now()}))}catch(err){}}
+ e.target.value='';load()};
+$('#main').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.song)return pick?loadTo(pick,+d.song):openSheet(+d.song);
+ if(d.more)return openSheet(+d.more);
+ if(d.open){openList=+d.open;q='';$('#q').value='';return render()}
+ if(d.back!==undefined){openList=null;return render()}
+ if(d.newlist!==undefined){const n=$('#nl').value.trim();if(!n)return;await req(store('lists','readwrite').add({name:n,ids:[]}));return load()}
+ if(d.dellist!==undefined){const k='l'+openList;if(armed!==k){armed=k;return render()}armed=null;await req(store('lists','readwrite').delete(openList));openList=null;return load()}};
+function openSheet(id){sheetId=id;armed=null;drawSheet();$('#sheet').classList.add('show')}
+function drawSheet(){const s=byId(sheetId);if(!s)return closeSheet();
+ $('#box').innerHTML=`<h3>${esc(s.name)}</h3><button class="opt" data-load="A"><span style="color:var(--a)">โหลดเข้าเด็ค A</span></button><button class="opt" data-load="B"><span style="color:var(--b)">โหลดเข้าเด็ค B</span></button>`+
+ lists.map(l=>`<button class="opt" data-tog="${l.id}">${esc(l.name)}<span class="chk">${l.ids.includes(s.id)?'✓ อยู่ในเพลย์ลิสต์':'เพิ่ม'}</span></button>`).join('')+
+ `<button class="opt del" data-del>${armed==='s'?'แตะอีกครั้งเพื่อลบเพลงนี้':'ลบเพลงนี้'}</button><button class="opt" data-close>ปิด</button>`}
+function closeSheet(){$('#sheet').classList.remove('show');sheetId=null}
+$('#sheet').onclick=async e=>{
+ if(e.target.id==='sheet')return closeSheet();
+ const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.close!==undefined)return closeSheet();
+ if(d.load)return loadTo(d.load,sheetId);
+ if(d.tog){const l=lists.find(x=>x.id===+d.tog);l.ids=l.ids.includes(sheetId)?l.ids.filter(i=>i!==sheetId):[...l.ids,sheetId];
+  await req(store('lists','readwrite').put(l));drawSheet();return render()}
+ if(d.del!==undefined){if(armed!=='s'){armed='s';return drawSheet()}
+  const id=sheetId;armed=null;await req(store('songs','readwrite').delete(id));
+  for(const l of lists)if(l.ids.includes(id)){l.ids=l.ids.filter(i=>i!==id);await req(store('lists','readwrite').put(l))}
+  closeSheet();load()}};
+openDB().then(d=>{db=d;load()}).catch(()=>{$('#main').hidden=false;$('#decks').hidden=true;$('#main').innerHTML='<div class="empty">เบราว์เซอร์นี้เก็บไฟล์ไม่ได้ ลองเปิดใน Safari ปกติ (ไม่ใช่โหมดส่วนตัว)</div>'});
+if('serviceWorker'in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+render();
+</script>
+</body>
+</html>
