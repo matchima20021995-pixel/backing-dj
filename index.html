@@ -60,6 +60,11 @@ input[type=range]{accent-color:var(--dc,var(--ac));height:32px;margin:0}
 .xf input{flex:1;accent-color:var(--tx)}
 .xf b:first-child{color:var(--a)}.xf b:last-child{color:var(--b)}
 .ag{grid-column:1/-1}.agi{font-size:12px;color:var(--mut);margin:2px 0 0 40px;min-height:16px}.ghost.on{background:var(--dc);color:var(--dx)}
+.kb{font-size:13px;font-weight:600;color:var(--ac);border:1px solid var(--line);border-radius:8px;padding:2px 8px;margin-right:4px;min-width:34px;text-align:center}
+.ki{font-weight:600;font-size:14px;color:var(--dc);margin:4px 0 0 40px;min-height:20px}
+.kr{display:flex;align-items:center;gap:8px;padding:10px 4px;border-bottom:1px solid var(--line);font-size:16px}
+.kr select{background:var(--bg);color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:8px;font-size:16px}
+.stat{text-align:center;font-size:13px;color:var(--mut);padding:4px;background:var(--surf);border-top:1px solid var(--line)}
 nav{display:flex;background:var(--surf);border-top:1px solid var(--line)}
 nav button{flex:1;padding:14px 0;font-size:15px;color:var(--mut)}
 nav button.on{color:var(--ac);font-weight:600}
@@ -80,22 +85,24 @@ nav button.on{color:var(--ac);font-weight:600}
 <div id="pick" hidden><span></span><button id="pickx">ยกเลิก</button></div>
 <main id="decks"></main>
 <main id="main" hidden></main>
+<div id="stat" class="stat" hidden></div>
 <nav><button id="t0" class="on">เด็ค</button><button id="t1">เพลงทั้งหมด</button><button id="t2">เพลย์ลิสต์</button></nav>
 <div id="sheet"><div class="box" id="box"></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
 <script>
 const $=s=>document.querySelector(s);
-let db,songs=[],lists=[],tab='decks',q='',openList=null,pick=null,sheetId=null,armed=null;
+let db,meta={},failed=new Set(),songs=[],lists=[],tab='decks',q='',openList=null,pick=null,sheetId=null,armed=null;
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fmt=t=>{if(!isFinite(t))return'0:00';const m=Math.floor(t/60),s=Math.floor(t%60);return m+':'+String(s).padStart(2,'0')};
 const req=r=>new Promise((res,rej)=>{r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
 const store=(n,m)=>db.transaction(n,m||'readonly').objectStore(n);
 const byId=id=>songs.find(s=>s.id===id);
-function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('bt',1);
-r.onupgradeneeded=()=>{r.result.createObjectStore('songs',{keyPath:'id',autoIncrement:true});r.result.createObjectStore('lists',{keyPath:'id',autoIncrement:true})};
+function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('bt',2);
+r.onupgradeneeded=()=>{const d=r.result;for(const n of ['songs','lists'])if(!d.objectStoreNames.contains(n))d.createObjectStore(n,{keyPath:'id',autoIncrement:true});if(!d.objectStoreNames.contains('meta'))d.createObjectStore('meta',{keyPath:'id'})};
 r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
 async function load(){songs=await req(store('songs').getAll());lists=await req(store('lists').getAll());
-songs.sort((a,b)=>a.name.localeCompare(b.name,'th',{numeric:true}));render()}
+meta={};for(const m of await req(store('meta').getAll())){if(m.m){m.t=(m.t+3)%12;m.m=0}meta[m.id]=m}
+songs.sort((a,b)=>a.name.localeCompare(b.name,'th',{numeric:true}));render();analyzeQueue()}
 
 /* ---------- audio engine ---------- */
 const hasTone=!!window.Tone;
@@ -149,7 +156,7 @@ function setVal(id,k,val){const d=decks[id],[mn,mx]=L[k];val=Math.max(mn,Math.mi
  d.val[k]=val;document.querySelector(`input[data-d=${id}][data-k=${k}]`).value=val;
  $('#'+id+'-'+k+'v').textContent=k==='t'?(val>0?'+':'')+val.toFixed(1)+'%':k==='k'?(val>0?'+':'')+val:val+'%';
  if(d.player){if(k==='t')d.player.playbackRate=rate(d);if(k==='k')d.player.detune=val*100}
- if(k==='v')applyGain()}
+ if(k==='v')applyGain();if(k==='k')keyUI(d)}
 function ui(d){const id=d.id;$('#'+id+'-pp').textContent=d.playing?'⏸':'▶';$('#'+id+'-pp').setAttribute('aria-label',d.playing?'หยุดชั่วคราว':'เล่น');
  $('#'+id+'-lp').classList.toggle('on',d.loop)}
 async function loadTo(id,songId){
@@ -170,9 +177,64 @@ setInterval(()=>{for(const id in decks){const d=decks[id];if(!d.song||!d.player)
  if(d.playing&&p>=d.dur-.03){if(d.loop)startAt(d,0);else{d.player.stop();d.playing=false;d.pos=0;ui(d)}p=d.pos}
  if(!d.drag){$('#'+id+'-cur').textContent=fmt(p);document.querySelector(`input[data-d=${id}][data-k=seek]`).value=d.dur?p/d.dur*1000:0}}},100);
 
+/* ---------- key detection ---------- */
+const NAMES=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
+const kn=m=>NAMES[m.t];
+const MAJ=[6.35,2.23,3.48,2.33,4.38,4.09,2.52,5.19,2.39,3.66,2.29,2.88],MIN=[6.33,2.68,3.52,5.38,2.60,3.53,2.54,4.75,3.98,2.69,3.34,3.17];
+function fft(re,im){const n=re.length;
+ for(let i=1,j=0;i<n;i++){let bit=n>>1;for(;j&bit;bit>>=1)j^=bit;j^=bit;if(i<j){let t=re[i];re[i]=re[j];re[j]=t;t=im[i];im[i]=im[j];im[j]=t}}
+ for(let len=2;len<=n;len<<=1){const ang=-2*Math.PI/len,wr=Math.cos(ang),wi=Math.sin(ang),h=len>>1;
+  for(let i=0;i<n;i+=len){let cr=1,ci=0;for(let k=0;k<h;k++){const a=i+k,b=a+h,tr=re[b]*cr-im[b]*ci,ti=re[b]*ci+im[b]*cr;re[b]=re[a]-tr;im[b]=im[a]-ti;re[a]+=tr;im[a]+=ti;const nr=cr*wr-ci*wi;ci=cr*wi+ci*wr;cr=nr}}}}
+function corr(a,b){let ma=0,mb=0;for(let i=0;i<12;i++){ma+=a[i];mb+=b[i]}ma/=12;mb/=12;let nu=0,da=0,db=0;
+ for(let i=0;i<12;i++){const x=a[i]-ma,y=b[i]-mb;nu+=x*y;da+=x*x;db+=y*y}return nu/Math.sqrt(da*db+1e-12)}
+const tick=()=>new Promise(r=>setTimeout(r,0));
+async function detectKey(buf){
+ const sr0=buf.sampleRate,f=Math.max(1,Math.round(sr0/11025)),sr=sr0/f,N=8192;
+ const ch=[];for(let c=0;c<buf.numberOfChannels;c++)ch.push(buf.getChannelData(c));
+ const total=Math.floor(buf.length/f),want=Math.min(total,Math.floor(120*sr));
+ if(want<N*2)return null;
+ const st=Math.floor((total-want)/2),x=new Float32Array(want);
+ for(let i=0;i<want;i++){let s=0;const b=(st+i)*f;for(let j=0;j<f;j++)for(const d of ch)s+=d[b+j];x[i]=s/(f*ch.length)}
+ const win=new Float32Array(N);for(let i=0;i<N;i++)win[i]=.5-.5*Math.cos(2*Math.PI*i/(N-1));
+ const k0=Math.ceil(65*N/sr),k1=Math.min(N/2-1,Math.floor(2000*N/sr)),pc=new Int8Array(k1+1);
+ for(let k=k0;k<=k1;k++)pc[k]=((Math.round(69+12*Math.log2(k*sr/N/440))%12)+12)%12;
+ const chroma=new Float64Array(12),re=new Float32Array(N),im=new Float32Array(N),hop=Math.floor(sr*.5);let n=0;
+ for(let p=0;p+N<=want;p+=hop,n++){
+  for(let i=0;i<N;i++){re[i]=x[p+i]*win[i];im[i]=0}
+  fft(re,im);
+  for(let k=k0;k<=k1;k++)chroma[pc[k]]+=Math.sqrt(Math.hypot(re[k],im[k]));
+  if(n%12===11)await tick()}
+ if(!chroma.some(v=>v>0))return null;
+ let best=-2,bt=0,bm=0;
+ for(let t=0;t<12;t++)for(let m=0;m<2;m++){const pr=m?MIN:MAJ,rot=[];for(let i=0;i<12;i++)rot.push(pr[(i-t+12)%12]);const c=corr(chroma,rot);if(c>best){best=c;bt=t;bm=m}}
+ return isFinite(best)?{t:bm?(bt+3)%12:bt,m:0}:null}
+let ana=false;
+async function analyzeQueue(){
+ if(ana||!hasTone)return;ana=true;
+ const stt=$('#stat'),ctx=Tone.getContext().rawContext,todo=()=>songs.filter(x=>!meta[x.id]&&!failed.has(x.id));
+ try{for(let s;(s=todo()[0]);){
+  stt.hidden=false;stt.textContent='กำลังวิเคราะห์คีย์เพลง… เหลือ '+todo().length+' เพลง';
+  try{const buf=await ctx.decodeAudioData(await s.blob.arrayBuffer()),k=await detectKey(buf);
+   if(!k)throw 0;
+   if(!meta[s.id]){const rec={id:s.id,t:k.t,m:k.m,auto:true};meta[s.id]=rec;await req(store('meta','readwrite').put(rec))}}
+  catch(e){failed.add(s.id)}
+  for(const id in decks)keyUI(decks[id]);if(tab!=='decks')render()}}
+ finally{ana=false;stt.hidden=true}}
+function keyUI(d){const el=$('#'+d.id+'-ki');if(!el)return;if(!d.song){el.textContent='';return}
+ const m=meta[d.song.id];
+ if(!m){el.textContent='คีย์: '+(failed.has(d.song.id)?'ไม่ทราบ':'กำลังวิเคราะห์…');return}
+ const s=d.val.k,a=kn(m),b=kn({t:(m.t+s+120)%12,m:m.m});
+ el.textContent=s?`คีย์ ${a} → ตอนนี้ ${b} (${s>0?'+':''}${s})`:'คีย์ '+a}
+function keyRow(s){const m=meta[s.id];
+ return `<div class="kr"><span>คีย์เมเจอร์</span><select id="ks" aria-label="คีย์"><option value="-1" disabled${m?'':' selected'}>?</option>${NAMES.map((n,i)=>`<option value="${i}"${m&&m.t===i?' selected':''}>${n}</option>`).join('')}</select>${m&&m.auto?'<span class="sub">คำนวณอัตโนมัติ</span>':''}</div>`}
+$('#sheet').onchange=async e=>{if(e.target.id!=='ks')return;
+ const t=+$('#ks').value;if(t<0||sheetId==null)return;
+ const rec={id:sheetId,t,m:0,auto:false};meta[sheetId]=rec;await req(store('meta','readwrite').put(rec));
+ for(const id in decks)keyUI(decks[id]);render();drawSheet()};
+
 /* ---------- deck UI ---------- */
 const ctl=(id,k,lb,mn,mx,st,v,vt)=>`<div class="cr"><span class="lb">${lb}</span><button data-d="${id}" data-a="${k}-" aria-label="${lb} ลด">−</button><input type="range" data-d="${id}" data-k="${k}" min="${mn}" max="${mx}" step="${st}" value="${v}" aria-label="${lb}"><button data-d="${id}" data-a="${k}+" aria-label="${lb} เพิ่ม">+</button><button class="val" id="${id}-${k}v" data-d="${id}" data-a="${k}0" aria-label="${lb} รีเซ็ต">${vt}</button></div>`;
-const deckHTML=id=>`<section class="deck" style="--dc:var(--${id.toLowerCase()})"><div class="dh"><b>${id}</b><span class="nm" id="${id}-nm">ยังไม่ได้เลือกเพลง</span><button class="ghost" data-d="${id}" data-a="pick">เลือกเพลง</button></div><div class="agi" id="${id}-ag"></div>
+const deckHTML=id=>`<section class="deck" style="--dc:var(--${id.toLowerCase()})"><div class="dh"><b>${id}</b><span class="nm" id="${id}-nm">ยังไม่ได้เลือกเพลง</span><button class="ghost" data-d="${id}" data-a="pick">เลือกเพลง</button></div><div class="ki" id="${id}-ki"></div><div class="agi" id="${id}-ag"></div>
 <div class="seek"><span id="${id}-cur">0:00</span><input type="range" min="0" max="1000" value="0" data-d="${id}" data-k="seek" aria-label="ตำแหน่งเพลง ${id}"><span id="${id}-dur">0:00</span></div>
 <div class="ctl"><button class="lp" id="${id}-lp" data-d="${id}" data-a="loop" aria-label="เล่นวน">⟲</button><button data-d="${id}" data-a="cue" aria-label="กลับไปต้นเพลง">⏮</button><button class="play" id="${id}-pp" data-d="${id}" data-a="pp" aria-label="เล่น">▶</button></div>
 ${ctl(id,'t','ความเร็ว',-30,30,.5,0,'0.0%')}${ctl(id,'k','คีย์',-6,6,1,0,'0')}${ctl(id,'v','เสียง',0,100,1,100,'100%')}</section>`;
@@ -194,14 +256,14 @@ $('#decks').oninput=e=>{const t=e.target,id=t.dataset.d,k=t.dataset.k;if(!id)ret
 $('#decks').onchange=e=>{const t=e.target;if(t.dataset.k==='seek'){const d=decks[t.dataset.d];d.drag=false;if(d.player)seekTo(d,t.value/1000)}};
 
 /* ---------- library ---------- */
-const rowHTML=s=>`<div class="row"><button class="t" data-song="${s.id}">${esc(s.name)}</button><button class="m" data-more="${s.id}" aria-label="ตัวเลือก">⋯</button></div>`;
+const rowHTML=s=>`<div class="row"><button class="t" data-song="${s.id}">${esc(s.name)}</button><span class="kb">${meta[s.id]?kn(meta[s.id]):failed.has(s.id)?'?':'…'}</span><button class="m" data-more="${s.id}" aria-label="ตัวเลือก">⋯</button></div>`;
 function render(){
  ['t0','t1','t2'].forEach((x,i)=>$('#'+x).classList.toggle('on',tab===['decks','songs','lists'][i]));
  $('#decks').hidden=tab!=='decks';$('#main').hidden=tab==='decks';
  $('#hd').style.display=(tab==='songs'||(tab==='lists'&&openList))?'flex':'none';
  $('#pick').hidden=!pick;if(pick)$('#pick span').textContent='เลือกเพลงสำหรับเด็ค '+pick;
  if(tab==='decks')return;
- const m=$('#main'),match=s=>!q||s.name.toLowerCase().includes(q.toLowerCase());let h='';
+ const m=$('#main'),match=s=>!q||s.name.toLowerCase().includes(q.toLowerCase())||(meta[s.id]&&kn(meta[s.id]).toLowerCase()===q.toLowerCase());let h='';
  if(tab==='songs'){const v=songs.filter(match);
   h=v.length?v.map(rowHTML).join(''):`<div class="empty">${songs.length?'ไม่พบเพลงที่ค้นหา':'ยังไม่มีเพลง<br>แตะ “เพิ่มไฟล์เพลง” แล้วเลือกไฟล์จากแอปไฟล์ในเครื่อง'}</div>`}
  else if(openList){const l=lists.find(x=>x.id===openList);if(!l){openList=null;return render()}
@@ -228,7 +290,7 @@ $('#main').onclick=async e=>{const b=e.target.closest('button');if(!b)return;con
  if(d.dellist!==undefined){const k='l'+openList;if(armed!==k){armed=k;return render()}armed=null;await req(store('lists','readwrite').delete(openList));openList=null;return load()}};
 function openSheet(id){sheetId=id;armed=null;drawSheet();$('#sheet').classList.add('show')}
 function drawSheet(){const s=byId(sheetId);if(!s)return closeSheet();
- $('#box').innerHTML=`<h3>${esc(s.name)}</h3><button class="opt" data-load="A"><span style="color:var(--a)">โหลดเข้าเด็ค A</span></button><button class="opt" data-load="B"><span style="color:var(--b)">โหลดเข้าเด็ค B</span></button>`+
+ $('#box').innerHTML=`<h3>${esc(s.name)}</h3>${keyRow(s)}<button class="opt" data-load="A"><span style="color:var(--a)">โหลดเข้าเด็ค A</span></button><button class="opt" data-load="B"><span style="color:var(--b)">โหลดเข้าเด็ค B</span></button>`+
  lists.map(l=>`<button class="opt" data-tog="${l.id}">${esc(l.name)}<span class="chk">${l.ids.includes(s.id)?'✓ อยู่ในเพลย์ลิสต์':'เพิ่ม'}</span></button>`).join('')+
  `<button class="opt del" data-del>${armed==='s'?'แตะอีกครั้งเพื่อลบเพลงนี้':'ลบเพลงนี้'}</button><button class="opt" data-close>ปิด</button>`}
 function closeSheet(){$('#sheet').classList.remove('show');sheetId=null}
@@ -240,7 +302,7 @@ $('#sheet').onclick=async e=>{
  if(d.tog){const l=lists.find(x=>x.id===+d.tog);l.ids=l.ids.includes(sheetId)?l.ids.filter(i=>i!==sheetId):[...l.ids,sheetId];
   await req(store('lists','readwrite').put(l));drawSheet();return render()}
  if(d.del!==undefined){if(armed!=='s'){armed='s';return drawSheet()}
-  const id=sheetId;armed=null;await req(store('songs','readwrite').delete(id));
+  const id=sheetId;armed=null;await req(store('songs','readwrite').delete(id));delete meta[id];await req(store('meta','readwrite').delete(id));
   for(const l of lists)if(l.ids.includes(id)){l.ids=l.ids.filter(i=>i!==id);await req(store('lists','readwrite').put(l))}
   closeSheet();load()}};
 openDB().then(d=>{db=d;load()}).catch(()=>{$('#main').hidden=false;$('#decks').hidden=true;$('#main').innerHTML='<div class="empty">เบราว์เซอร์นี้เก็บไฟล์ไม่ได้ ลองเปิดใน Safari ปกติ (ไม่ใช่โหมดส่วนตัว)</div>'});

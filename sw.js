@@ -1,5 +1,5 @@
 // เปลี่ยนเลขเวอร์ชันนี้ทุกครั้งที่แก้ index.html เพื่อให้เครื่องดึงไฟล์ใหม่
-const V = 'btdj-v1';
+const V = 'btdj-v3';
 const PRE = [
   './', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png',
   'https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js',
